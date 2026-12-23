@@ -264,7 +264,6 @@ class ArcadeScene extends Phaser.Scene {
       if (Math.abs(pointerTarget - this.paddle.x) < 1) pointerMoved = false;
     }
     this.paddle.x = Phaser.Math.Clamp(this.paddle.x, CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
-    pointerTarget = this.paddle.x;
     this.paddle.body.updateFromGameObject();
     if (!this.started) this.ball.x = this.paddle.x;
     if (this.started && this.ball.body.velocity.length() < CONFIG.ballSpeed * 0.7) {
