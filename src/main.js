@@ -105,6 +105,8 @@ class ArcadeScene extends Phaser.Scene {
     this.started = false;
     this.paused = false;
     this.bricks = [];
+    this.powerups = null;
+    this.paddleWide = false;
   }
 
   create() {
@@ -128,6 +130,8 @@ class ArcadeScene extends Phaser.Scene {
     });
 
     this.brickGroup = this.physics.add.staticGroup();
+    this.powerups = this.physics.add.group();
+    this.physics.add.overlap(this.paddle, this.powerups, this.collectPowerup, null, this);
     this.createBricks();
     this.physics.add.collider(this.ball, this.paddle, this.hitPaddle, null, this);
     this.physics.add.collider(this.ball, this.brickGroup, this.hitBrick, null, this);
@@ -158,6 +162,7 @@ class ArcadeScene extends Phaser.Scene {
   createBricks() {
     this.brickGroup.clear(true, true);
     this.bricks = [];
+    this.powerups?.clear(true, true);
     const totalWidth = CONFIG.brickCols * CONFIG.brickWidth + (CONFIG.brickCols - 1) * CONFIG.brickGap;
     const startX = (CONFIG.width - totalWidth) / 2 + CONFIG.brickWidth / 2;
     const palette = [0xff86b5, 0xb48dff, 0x8fa8ff, 0x72d8dc, 0xf3ce83];
@@ -214,8 +219,66 @@ class ArcadeScene extends Phaser.Scene {
     updateHud(this);
     playTone(490 + points * 3, 0.06, 'square', 0.025);
     spawnBurst(x, y, 0xb0c4ff, 12);
+    if (Phaser.Math.Between(1, 100) <= 28) this.dropPowerup(x, y);
     this.bricks = this.bricks.filter(item => item.active);
     if (this.bricks.length === 0) this.nextLevel();
+  }
+
+
+  dropPowerup(x, y) {
+    const types = [
+      { type: 'wide', label: 'W', color: 0x65e6d0 },
+      { type: 'life', label: '+', color: 0xff8eae },
+      { type: 'slow', label: 'S', color: 0xa98cff }
+    ];
+    const item = Phaser.Utils.Array.GetRandom(types);
+    const token = this.add.text(x, y, item.label, {
+      fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+      color: '#ffffff', backgroundColor: '#17234b', padding: { x: 7, y: 4 }
+    }).setOrigin(0.5).setStroke('#' + item.color.toString(16).padStart(6, '0'), 2);
+    this.physics.add.existing(token);
+    token.body.setAllowGravity(false);
+    token.body.setVelocity(0, 145);
+    token.body.setSize(token.width, token.height);
+    token.powerType = item.type;
+    token.powerColor = item.color;
+    this.powerups.add(token);
+    spawnBurst(x, y, item.color, 7);
+  }
+
+  collectPowerup(paddle, token) {
+    if (!token.active) return;
+    const type = token.powerType;
+    const x = token.x, y = token.y, color = token.powerColor;
+    token.destroy();
+    spawnBurst(x, y, color, 16);
+    playTone(780, 0.13, 'triangle', 0.045);
+    if (type === 'wide') {
+      this.paddleWide = true;
+      this.paddle.setSize(CONFIG.paddleWidth * 1.55, CONFIG.paddleHeight);
+      this.paddle.body.setSize(CONFIG.paddleWidth * 1.55, CONFIG.paddleHeight);
+      this.time.delayedCall(9000, () => {
+        if (!this.paddle?.active) return;
+        this.paddle.setSize(CONFIG.paddleWidth, CONFIG.paddleHeight);
+        this.paddle.body.setSize(CONFIG.paddleWidth, CONFIG.paddleHeight);
+        this.paddleWide = false;
+      });
+      ui.status.textContent = '道具：接球板加長 9 秒';
+    } else if (type === 'life') {
+      this.lives = Math.min(5, this.lives + 1);
+      updateHud(this);
+      ui.status.textContent = '道具：生命值 +1';
+    } else if (type === 'slow') {
+      if (this.started && this.ball.body.velocity.length() > 0) {
+        this.ball.body.velocity.scale(0.72);
+        this.time.delayedCall(7000, () => {
+          if (this.ball?.active && this.started && this.ball.body.velocity.length() > 0) {
+            this.ball.body.velocity.normalize().scale(CONFIG.ballSpeed);
+          }
+        });
+      }
+      ui.status.textContent = '道具：球速減慢 7 秒';
+    }
   }
 
   loseLife() {
@@ -284,6 +347,9 @@ class ArcadeScene extends Phaser.Scene {
     this.lives = 3;
     this.level = 1;
     CONFIG.ballSpeed = 380;
+    this.paddle.setSize(CONFIG.paddleWidth, CONFIG.paddleHeight);
+    this.paddle.body.setSize(CONFIG.paddleWidth, CONFIG.paddleHeight);
+    this.paddleWide = false;
     this.started = false;
     this.paused = false;
     this.createBricks();
@@ -310,7 +376,8 @@ class ArcadeScene extends Phaser.Scene {
       this.paddle.x = Phaser.Math.Linear(this.paddle.x, pointerTarget, Math.min(1, dt * 12));
       if (Math.abs(pointerTarget - this.paddle.x) < 1) pointerMoved = false;
     }
-    this.paddle.x = Phaser.Math.Clamp(this.paddle.x, CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
+    const paddleHalf = this.paddle.displayWidth / 2;
+    this.paddle.x = Phaser.Math.Clamp(this.paddle.x, paddleHalf, CONFIG.width - paddleHalf);
     this.paddle.body.updateFromGameObject();
     if (!this.started) this.ball.x = this.paddle.x;
     if (this.started && this.ball.body.velocity.length() < CONFIG.ballSpeed * 0.7) {
