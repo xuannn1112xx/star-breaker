@@ -9,7 +9,7 @@
 </head>
 <body>
 <div id="app">
-<header class="topbar"><a class="brand" href="#"><span class="brand-mark">✦</span><span>STAR <b>BREAKER</b></span></a><span class="top-tag">ARCADE / 001</span></header>
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">✦</span><span>STAR <b>BREAKER</b></span></a><button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="false">♫ 音效：開</button><span class="top-tag">ARCADE / 002</span></header>
 <main class="layout">
 <section class="intro">
 <div class="eyebrow"><span class="status-dot"></span> 星際街機 · 任務已就緒</div>
@@ -20,9 +20,9 @@
 </section>
 <section class="game-panel" aria-label="遊戲區域">
 <div class="panel-top"><span><i></i> LIVE SYSTEM</span><span id="game-status">等待啟動</span></div>
-<div class="hud"><div><span>分數 SCORE</span><strong id="score">000000</strong></div><div><span>生命 LIVES</span><strong id="lives">♥ ♥ ♥</strong></div><div><span>關卡 LEVEL</span><strong id="level">01</strong></div></div>
+<div class="hud"><div><span>分數 SCORE</span><strong id="score">000000</strong></div><div><span>生命 LIVES</span><strong id="lives">♥ ♥ ♥</strong></div><div><span>關卡 LEVEL</span><strong id="level">01</strong></div><div><span>最高分 BEST</span><strong id="best-score">000000</strong></div></div>
 <div class="stage-wrap"><div id="game-stage">
-<div class="start-overlay" id="start-overlay"><div class="orbit-icon">✦</div><p class="overlay-kicker">READY, PILOT?</p><h2>準備好出發了嗎？</h2><p>擊碎所有能量磚，別讓光球墜落。</p><button class="primary-button" id="start-button">啟動任務 <span>↗</span></button></div>
+<div class="start-overlay" id="start-overlay"><div class="orbit-icon">✦</div><p class="overlay-kicker">READY, PILOT?</p><h2>準備好出發了嗎？</h2><p>擊碎所有能量磚，別讓光球墜落。</p><div class="start-tip">← → / A D 移動　·　SPACE 發射　·　ESC 暫停</div><button class="primary-button" id="start-button">啟動任務 <span>↗</span></button></div>
 <div class="game-overlay hidden" id="pause-overlay"><p class="overlay-kicker">SYSTEM PAUSED</p><h2>任務暫停</h2><p>休息一下，準備繼續突破。</p><button class="primary-button" id="resume-button">繼續遊戲 <span>↗</span></button></div>
 <div class="game-overlay hidden" id="over-overlay"><p class="overlay-kicker">MISSION ENDED</p><h2>任務結束</h2><p id="final-score">本次分數：0</p><button class="primary-button" id="restart-button">再次挑戰 <span>↗</span></button></div>
 <div id="pixi-effects" aria-hidden="true"></div>
