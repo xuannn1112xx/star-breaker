@@ -130,8 +130,7 @@ class ArcadeScene extends Phaser.Scene {
     });
 
     this.brickGroup = this.physics.add.staticGroup();
-    this.powerups = this.physics.add.group();
-    this.physics.add.overlap(this.paddle, this.powerups, this.collectPowerup, null, this);
+    this.activePowerups = [];
     this.createBricks();
     this.physics.add.collider(this.ball, this.paddle, this.hitPaddle, null, this);
     this.physics.add.collider(this.ball, this.brickGroup, this.hitBrick, null, this);
@@ -236,16 +235,12 @@ class ArcadeScene extends Phaser.Scene {
       fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
       color: '#ffffff', backgroundColor: '#17234b', padding: { x: 7, y: 4 }
     }).setOrigin(0.5).setStroke('#' + item.color.toString(16).padStart(6, '0'), 2);
-    this.physics.add.existing(token);
-    token.body.setAllowGravity(false);
-    token.body.setVelocity(0, 175);
     token.setDepth(4);
     token.setScale(1.08);
     this.tweens.add({ targets: token, angle: { from: -9, to: 9 }, scale: { from: 1.02, to: 1.16 }, duration: 430, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-    token.body.setSize(token.width, token.height);
     token.powerType = item.type;
     token.powerColor = item.color;
-    this.powerups.add(token);
+    this.activePowerups.push(token);
     spawnBurst(x, y, item.color, 7);
   }
 
@@ -403,9 +398,21 @@ class ArcadeScene extends Phaser.Scene {
     this.paddle.x = Phaser.Math.Clamp(this.paddle.x, paddleHalf, CONFIG.width - paddleHalf);
     this.paddle.body.updateFromGameObject();
     if (!this.started) this.ball.x = this.paddle.x;
-    this.powerups?.children.iterate((item) => {
-      if (item && item.active && item.y > CONFIG.height + 24) item.destroy();
-    });
+    for (let i = this.activePowerups.length - 1; i >= 0; i--) {
+      const item = this.activePowerups[i];
+      if (!item.active) { this.activePowerups.splice(i, 1); continue; }
+      item.y += 175 * dt;
+      const overlapsPaddle = item.y + item.height / 2 >= this.paddle.y - this.paddle.displayHeight / 2
+        && item.y - item.height / 2 <= this.paddle.y + this.paddle.displayHeight / 2
+        && Math.abs(item.x - this.paddle.x) <= this.paddle.displayWidth / 2 + item.width / 2;
+      if (overlapsPaddle) {
+        this.collectPowerup(this.paddle, item);
+        this.activePowerups.splice(i, 1);
+      } else if (item.y > CONFIG.height + 24) {
+        item.destroy();
+        this.activePowerups.splice(i, 1);
+      }
+    }
     if (this.started && this.ball.body.velocity.length() < CONFIG.ballSpeed * 0.7) {
       this.ball.body.velocity.normalize().scale(CONFIG.ballSpeed);
     }
