@@ -4,7 +4,7 @@ import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
-  score: $('score'), lives: $('lives'), level: $('level'), status: $('game-status'),
+  score: $('score'), lives: $('lives'), level: $('level'), best: $('best-score'), status: $('game-status'),
   start: $('start-overlay'), pause: $('pause-overlay'), over: $('over-overlay'),
   finalScore: $('final-score')
 };
@@ -23,14 +23,19 @@ let pointerTarget = CONFIG.width / 2;
 let leftHeld = false;
 let rightHeld = false;
 let audioContext;
+let soundEnabled = true;
+let bestScore = Number(localStorage.getItem('star-breaker-best') || 0);
+let pointerMoved = false;
 
 function updateHud(scene) {
   ui.score.textContent = String(scene.score).padStart(6, '0');
   ui.lives.textContent = Array.from({length: 3}, (_, i) => i < scene.lives ? '♥' : '♡').join(' ');
   ui.level.textContent = String(scene.level).padStart(2, '0');
+  if (ui.best) ui.best.textContent = String(bestScore).padStart(6, '0');
 }
 
 function playTone(frequency = 440, duration = 0.07, type = 'square', volume = 0.035) {
+  if (!soundEnabled) return;
   try {
     audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
     if (audioContext.state === 'suspended') audioContext.resume();
@@ -88,7 +93,8 @@ class ArcadeScene extends Phaser.Scene {
     this.cursors = this.input.keyboard.createCursorKeys();
     this.keys = this.input.keyboard.addKeys('A,D,SPACE,ESC');
     this.input.on('pointermove', (pointer) => {
-      pointerTarget = this.scale.displayToGameX(pointer.x);
+      pointerTarget = Phaser.Math.Clamp(this.scale.displayToGameX(pointer.x), CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
+      pointerMoved = true;
     });
     this.resetBall();
     updateHud(this);
@@ -158,6 +164,10 @@ class ArcadeScene extends Phaser.Scene {
     const { x, y, points } = brick;
     brick.destroy();
     this.score += points;
+    if (this.score > bestScore) {
+      bestScore = this.score;
+      localStorage.setItem('star-breaker-best', String(bestScore));
+    }
     updateHud(this);
     playTone(490 + points * 3, 0.06, 'square', 0.025);
     spawnBurst(x, y, 0xb0c4ff, 12);
@@ -246,12 +256,15 @@ class ArcadeScene extends Phaser.Scene {
     let direction = 0;
     if (this.cursors.left.isDown || this.keys.A.isDown || leftHeld) direction -= 1;
     if (this.cursors.right.isDown || this.keys.D.isDown || rightHeld) direction += 1;
-    if (direction !== 0) this.paddle.x += direction * CONFIG.paddleSpeed * dt;
-    else if (this.input.activePointer.isDown || Math.abs(pointerTarget - this.paddle.x) > 8) {
-      const target = Phaser.Math.Clamp(pointerTarget, CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
-      this.paddle.x = Phaser.Math.Linear(this.paddle.x, target, Math.min(1, dt * 12));
+    if (direction !== 0) {
+      this.paddle.x += direction * CONFIG.paddleSpeed * dt;
+      pointerTarget = this.paddle.x;
+    } else if (this.input.activePointer.isDown || pointerMoved) {
+      this.paddle.x = Phaser.Math.Linear(this.paddle.x, pointerTarget, Math.min(1, dt * 12));
+      if (Math.abs(pointerTarget - this.paddle.x) < 1) pointerMoved = false;
     }
     this.paddle.x = Phaser.Math.Clamp(this.paddle.x, CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
+    pointerTarget = this.paddle.x;
     this.paddle.body.updateFromGameObject();
     if (!this.started) this.ball.x = this.paddle.x;
     if (this.started && this.ball.body.velocity.length() < CONFIG.ballSpeed * 0.7) {
@@ -313,12 +326,19 @@ function bindControls() {
   $('start-button').addEventListener('click', () => scene().launchBall());
   $('resume-button').addEventListener('click', () => scene().resumeGame());
   $('restart-button').addEventListener('click', () => scene().restartGame());
+  $('sound-toggle')?.addEventListener('click', (event) => {
+    soundEnabled = !soundEnabled;
+    event.currentTarget.textContent = soundEnabled ? '♫ 音效：開' : '♫ 音效：關';
+    event.currentTarget.setAttribute('aria-pressed', String(!soundEnabled));
+    if (soundEnabled) playTone(660, 0.08, 'triangle');
+  });
   $('left-button').addEventListener('pointerdown', () => { leftHeld = true; });
   $('right-button').addEventListener('pointerdown', () => { rightHeld = true; });
   for (const id of ['left-button', 'right-button']) {
-    $(id).addEventListener('pointerup', () => { leftHeld = false; rightHeld = false; });
-    $(id).addEventListener('pointerleave', () => { leftHeld = false; rightHeld = false; });
-    $(id).addEventListener('pointercancel', () => { leftHeld = false; rightHeld = false; });
+    const release = () => { if (id === 'left-button') leftHeld = false; else rightHeld = false; };
+    $(id).addEventListener('pointerup', release);
+    $(id).addEventListener('pointerleave', release);
+    $(id).addEventListener('pointercancel', release);
   }
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') scene().pauseGame();
