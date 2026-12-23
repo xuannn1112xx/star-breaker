@@ -238,12 +238,33 @@ class ArcadeScene extends Phaser.Scene {
     }).setOrigin(0.5).setStroke('#' + item.color.toString(16).padStart(6, '0'), 2);
     this.physics.add.existing(token);
     token.body.setAllowGravity(false);
-    token.body.setVelocity(0, 145);
+    token.body.setVelocity(0, 175);
+    token.setDepth(4);
+    token.setScale(1.08);
+    this.tweens.add({ targets: token, angle: { from: -9, to: 9 }, scale: { from: 1.02, to: 1.16 }, duration: 430, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     token.body.setSize(token.width, token.height);
     token.powerType = item.type;
     token.powerColor = item.color;
     this.powerups.add(token);
     spawnBurst(x, y, item.color, 7);
+  }
+
+
+  showPowerupToast(label, color) {
+    this.powerupToast?.destroy();
+    const hex = '#' + color.toString(16).padStart(6, '0');
+    const toast = this.add.container(CONFIG.width / 2, 42).setDepth(20);
+    const panel = this.add.rectangle(0, 0, 214, 42, 0x101a3a, 0.94).setStrokeStyle(2, color, 0.95);
+    const text = this.add.text(0, 0, '✦ 道具生效：' + label, {
+      fontFamily: 'Noto Sans TC, sans-serif', fontSize: '13px',
+      fontStyle: 'bold', color: hex, align: 'center'
+    }).setOrigin(0.5);
+    toast.add([panel, text]);
+    this.powerupToast = toast;
+    this.tweens.add({
+      targets: toast, alpha: 0, y: 22, delay: 1250, duration: 420,
+      onComplete: () => { toast.destroy(); if (this.powerupToast === toast) this.powerupToast = null; }
+    });
   }
 
   collectPowerup(paddle, token) {
@@ -253,6 +274,8 @@ class ArcadeScene extends Phaser.Scene {
     token.destroy();
     spawnBurst(x, y, color, 16);
     playTone(780, 0.13, 'triangle', 0.045);
+    const effectNames = { wide: '接球板加長', life: '生命值 +1', slow: '球速減慢' };
+    this.showPowerupToast(effectNames[type], color);
     if (type === 'wide') {
       this.paddleWide = true;
       this.paddle.setSize(CONFIG.paddleWidth * 1.55, CONFIG.paddleHeight);
@@ -380,6 +403,9 @@ class ArcadeScene extends Phaser.Scene {
     this.paddle.x = Phaser.Math.Clamp(this.paddle.x, paddleHalf, CONFIG.width - paddleHalf);
     this.paddle.body.updateFromGameObject();
     if (!this.started) this.ball.x = this.paddle.x;
+    this.powerups?.children.iterate((item) => {
+      if (item && item.active && item.y > CONFIG.height + 24) item.destroy();
+    });
     if (this.started && this.ball.body.velocity.length() < CONFIG.ballSpeed * 0.7) {
       this.ball.body.velocity.normalize().scale(CONFIG.ballSpeed);
     }
