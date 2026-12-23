@@ -1,0 +1,351 @@
+import Phaser from 'phaser';
+import { Application, Container, Graphics } from 'pixi.js';
+import './style.css';
+
+const $ = (id) => document.getElementById(id);
+const ui = {
+  score: $('score'), lives: $('lives'), level: $('level'), status: $('game-status'),
+  start: $('start-overlay'), pause: $('pause-overlay'), over: $('over-overlay'),
+  finalScore: $('final-score')
+};
+
+const CONFIG = {
+  width: 480, height: 600,
+  paddleWidth: 92, paddleHeight: 13, paddleSpeed: 440,
+  ballSpeed: 300, brickRows: 5, brickCols: 7,
+  brickWidth: 52, brickHeight: 19, brickGap: 8, topOffset: 85
+};
+
+let game;
+let pixiApp;
+let effectsLayer;
+let pointerTarget = CONFIG.width / 2;
+let leftHeld = false;
+let rightHeld = false;
+let audioContext;
+
+function updateHud(scene) {
+  ui.score.textContent = String(scene.score).padStart(6, '0');
+  ui.lives.textContent = Array.from({length: 3}, (_, i) => i < scene.lives ? '♥' : '♡').join(' ');
+  ui.level.textContent = String(scene.level).padStart(2, '0');
+}
+
+function playTone(frequency = 440, duration = 0.07, type = 'square', volume = 0.035) {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === 'suspended') audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+  } catch (error) {
+    console.info('Audio is unavailable in this browser.', error);
+  }
+}
+
+class ArcadeScene extends Phaser.Scene {
+  constructor() {
+    super('ArcadeScene');
+    this.score = 0;
+    this.lives = 3;
+    this.level = 1;
+    this.started = false;
+    this.paused = false;
+    this.bricks = [];
+  }
+
+  create() {
+    this.background = this.add.graphics();
+    this.drawStarfield();
+
+    this.paddle = this.add.rectangle(CONFIG.width / 2, CONFIG.height - 48, CONFIG.paddleWidth, CONFIG.paddleHeight, 0x9eb1ff).setStrokeStyle(2, 0xe0e7ff);
+    this.physics.add.existing(this.paddle);
+    this.paddle.body.setImmovable(true);
+    this.paddle.body.setAllowGravity(false);
+
+    this.ball = this.add.circle(CONFIG.width / 2, CONFIG.height - 70, 8, 0xf7fbff);
+    this.ball.setStrokeStyle(2, 0x9db5ff);
+    this.physics.add.existing(this.ball);
+    this.ball.body.setCircle(8);
+    this.ball.body.setBounce(1, 1);
+    this.ball.body.setCollideWorldBounds(true);
+    this.ball.body.onWorldBounds = true;
+    this.physics.world.on('worldbounds', (body, _up, down) => {
+      if (body === this.ball.body && down) this.loseLife();
+    });
+
+    this.brickGroup = this.physics.add.staticGroup();
+    this.createBricks();
+    this.physics.add.collider(this.ball, this.paddle, this.hitPaddle, null, this);
+    this.physics.add.collider(this.ball, this.brickGroup, this.hitBrick, null, this);
+
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.keys = this.input.keyboard.addKeys('A,D,SPACE,ESC');
+    this.input.on('pointermove', (pointer) => {
+      pointerTarget = this.scale.displayToGameX(pointer.x);
+    });
+    this.resetBall();
+    updateHud(this);
+  }
+
+  drawStarfield() {
+    this.background.clear();
+    for (let i = 0; i < 55; i++) {
+      const x = (i * 73 + 19) % CONFIG.width;
+      const y = (i * 127 + 31) % CONFIG.height;
+      const alpha = 0.18 + ((i * 7) % 8) / 20;
+      this.background.fillStyle(0xa7baff, alpha);
+      this.background.fillCircle(x, y, i % 7 === 0 ? 2 : 1);
+    }
+    this.background.lineStyle(1, 0x647bbd, 0.1);
+    for (let x = 0; x < CONFIG.width; x += 40) this.background.lineBetween(x, 0, x, CONFIG.height);
+  }
+
+  createBricks() {
+    this.brickGroup.clear(true, true);
+    this.bricks = [];
+    const totalWidth = CONFIG.brickCols * CONFIG.brickWidth + (CONFIG.brickCols - 1) * CONFIG.brickGap;
+    const startX = (CONFIG.width - totalWidth) / 2 + CONFIG.brickWidth / 2;
+    const palette = [0xff86b5, 0xb48dff, 0x8fa8ff, 0x72d8dc, 0xf3ce83];
+    for (let row = 0; row < CONFIG.brickRows; row++) {
+      for (let col = 0; col < CONFIG.brickCols; col++) {
+        const x = startX + col * (CONFIG.brickWidth + CONFIG.brickGap);
+        const y = CONFIG.topOffset + row * (CONFIG.brickHeight + 10);
+        const brick = this.add.rectangle(x, y, CONFIG.brickWidth, CONFIG.brickHeight, palette[row % palette.length], 0.95);
+        brick.setStrokeStyle(2, 0xffffff, 0.28);
+        this.physics.add.existing(brick, true);
+        this.brickGroup.add(brick);
+        brick.body.updateFromGameObject();
+        brick.points = (CONFIG.brickRows - row) * 10;
+        this.bricks.push(brick);
+      }
+    }
+  }
+
+  resetBall() {
+    this.ball.setPosition(this.paddle.x, this.paddle.y - 22);
+    this.ball.body.setVelocity(0, 0);
+    this.ball.body.setAllowGravity(false);
+  }
+
+  launchBall() {
+    if (this.started || this.paused) return;
+    this.started = true;
+    this.ball.body.setAllowGravity(false);
+    this.ball.body.setVelocity(130, -CONFIG.ballSpeed);
+    ui.start.classList.add('hidden');
+    ui.status.textContent = '任務進行中';
+    playTone(620, 0.12, 'triangle', 0.05);
+  }
+
+  hitPaddle(ball, paddle) {
+    const offset = (ball.x - paddle.x) / (CONFIG.paddleWidth / 2);
+    const velocity = Math.max(CONFIG.ballSpeed, ball.body.velocity.length());
+    const angle = Phaser.Math.Clamp(offset, -0.9, 0.9);
+    ball.body.setVelocity(velocity * angle, -Math.sqrt(Math.max(0, velocity ** 2 - (velocity * angle) ** 2)));
+    playTone(360, 0.045);
+    spawnBurst(ball.x, ball.y, 0x91aaff, 5);
+  }
+
+  hitBrick(_ball, brick) {
+    if (!brick.active) return;
+    const { x, y, points } = brick;
+    brick.destroy();
+    this.score += points;
+    updateHud(this);
+    playTone(490 + points * 3, 0.06, 'square', 0.025);
+    spawnBurst(x, y, 0xb0c4ff, 12);
+    this.bricks = this.bricks.filter(item => item.active);
+    if (this.bricks.length === 0) this.nextLevel();
+  }
+
+  loseLife() {
+    if (!this.started || this.paused) return;
+    this.lives -= 1;
+    updateHud(this);
+    spawnBurst(this.ball.x, CONFIG.height - 15, 0xff8fae, 18);
+    playTone(150, 0.22, 'sawtooth', 0.035);
+    if (this.lives <= 0) {
+      this.endGame();
+      return;
+    }
+    this.started = false;
+    this.resetBall();
+    ui.status.textContent = '球體待發射';
+    ui.start.classList.remove('hidden');
+    ui.start.querySelector('h2').textContent = '再來一次！';
+    ui.start.querySelector('p:not(.overlay-kicker)').textContent = '按下啟動任務，繼續突破。';
+  }
+
+  nextLevel() {
+    this.level += 1;
+    this.started = false;
+    CONFIG.ballSpeed += 25;
+    this.createBricks();
+    this.resetBall();
+    updateHud(this);
+    ui.status.textContent = '新關卡已解鎖';
+    ui.start.classList.remove('hidden');
+    ui.start.querySelector('h2').textContent = '突破成功！';
+    ui.start.querySelector('p:not(.overlay-kicker)').textContent = '新的星際防線已生成。';
+    playTone(720, 0.2, 'triangle', 0.05);
+  }
+
+  endGame() {
+    this.started = false;
+    this.physics.pause();
+    ui.status.textContent = '任務結束';
+    ui.finalScore.textContent = '本次分數：' + this.score;
+    ui.over.classList.remove('hidden');
+  }
+
+  pauseGame() {
+    if (!this.started || this.paused) return;
+    this.paused = true;
+    this.physics.pause();
+    ui.pause.classList.remove('hidden');
+    ui.status.textContent = '已暫停';
+  }
+
+  resumeGame() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.physics.resume();
+    ui.pause.classList.add('hidden');
+    ui.status.textContent = '任務進行中';
+  }
+
+  restartGame() {
+    this.physics.resume();
+    this.score = 0;
+    this.lives = 3;
+    this.level = 1;
+    CONFIG.ballSpeed = 300;
+    this.started = false;
+    this.paused = false;
+    this.createBricks();
+    this.resetBall();
+    updateHud(this);
+    ui.over.classList.add('hidden');
+    ui.pause.classList.add('hidden');
+    ui.start.classList.remove('hidden');
+    ui.start.querySelector('h2').textContent = '準備好出發了嗎？';
+    ui.start.querySelector('p:not(.overlay-kicker)').textContent = '擊碎所有能量磚，別讓光球墜落。';
+    ui.status.textContent = '等待啟動';
+  }
+
+  update(_time, delta) {
+    if (this.paused) return;
+    const dt = delta / 1000;
+    let direction = 0;
+    if (this.cursors.left.isDown || this.keys.A.isDown || leftHeld) direction -= 1;
+    if (this.cursors.right.isDown || this.keys.D.isDown || rightHeld) direction += 1;
+    if (direction !== 0) this.paddle.x += direction * CONFIG.paddleSpeed * dt;
+    else if (this.input.activePointer.isDown || Math.abs(pointerTarget - this.paddle.x) > 8) {
+      const target = Phaser.Math.Clamp(pointerTarget, CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
+      this.paddle.x = Phaser.Math.Linear(this.paddle.x, target, Math.min(1, dt * 12));
+    }
+    this.paddle.x = Phaser.Math.Clamp(this.paddle.x, CONFIG.paddleWidth / 2, CONFIG.width - CONFIG.paddleWidth / 2);
+    this.paddle.body.updateFromGameObject();
+    if (!this.started) this.ball.x = this.paddle.x;
+    if (this.started && this.ball.body.velocity.length() < CONFIG.ballSpeed * 0.7) {
+      this.ball.body.velocity.normalize().scale(CONFIG.ballSpeed);
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.SPACE) && !this.started) this.launchBall();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC)) this.pauseGame();
+  }
+}
+
+async function initPixiEffects() {
+  const host = $('pixi-effects');
+  pixiApp = new Application();
+  await pixiApp.init({
+    width: CONFIG.width, height: CONFIG.height,
+    backgroundAlpha: 0, antialias: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2), autoDensity: true
+  });
+  host.appendChild(pixiApp.canvas);
+  pixiApp.canvas.style.width = '100%';
+  pixiApp.canvas.style.height = '100%';
+  effectsLayer = new Container();
+  pixiApp.stage.addChild(effectsLayer);
+}
+
+function spawnBurst(x, y, color, count = 10) {
+  if (!pixiApp || !effectsLayer) return;
+  for (let i = 0; i < count; i++) {
+    const particle = new Graphics().circle(0, 0, Phaser.Math.Between(1, 3)).fill(color);
+    particle.x = x;
+    particle.y = y;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 35 + Math.random() * 145;
+    particle.vx = Math.cos(angle) * speed;
+    particle.vy = Math.sin(angle) * speed;
+    particle.life = 0.45 + Math.random() * 0.45;
+    particle.maxLife = particle.life;
+    effectsLayer.addChild(particle);
+  }
+}
+
+function animateParticles(ticker) {
+  const dt = ticker.deltaMS / 1000;
+  for (let i = effectsLayer.children.length - 1; i >= 0; i--) {
+    const particle = effectsLayer.children[i];
+    particle.life -= dt;
+    particle.x += particle.vx * dt;
+    particle.y += particle.vy * dt;
+    particle.alpha = Math.max(0, particle.life / particle.maxLife);
+    if (particle.life <= 0) {
+      effectsLayer.removeChild(particle);
+      particle.destroy();
+    }
+  }
+}
+
+function bindControls() {
+  const scene = () => game.scene.getScene('ArcadeScene');
+  $('start-button').addEventListener('click', () => scene().launchBall());
+  $('resume-button').addEventListener('click', () => scene().resumeGame());
+  $('restart-button').addEventListener('click', () => scene().restartGame());
+  $('left-button').addEventListener('pointerdown', () => { leftHeld = true; });
+  $('right-button').addEventListener('pointerdown', () => { rightHeld = true; });
+  for (const id of ['left-button', 'right-button']) {
+    $(id).addEventListener('pointerup', () => { leftHeld = false; rightHeld = false; });
+    $(id).addEventListener('pointerleave', () => { leftHeld = false; rightHeld = false; });
+    $(id).addEventListener('pointercancel', () => { leftHeld = false; rightHeld = false; });
+  }
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') scene().pauseGame();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game) scene().pauseGame();
+  });
+}
+
+async function boot() {
+  await initPixiEffects();
+  pixiApp.ticker.add(animateParticles);
+  game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game-stage',
+    width: CONFIG.width,
+    height: CONFIG.height,
+    backgroundColor: '#0b1025',
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    render: { antialias: true, pixelArt: true, roundPixels: true },
+    physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
+    scene: [ArcadeScene]
+  });
+  bindControls();
+}
+
+boot().catch(error => {
+  console.error('STAR BREAKER failed to start:', error);
+  $('game-status').textContent = '啟動失敗，請重新整理';
+});
