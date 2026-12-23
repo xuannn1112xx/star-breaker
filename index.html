@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#090d1c" />
+<meta name="description" content="STAR BREAKER 星際打磚塊，復古像素風星際街機遊戲。" />
+<title>STAR BREAKER｜星際打磚塊</title>
+</head>
+<body>
+<div id="app">
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">✦</span><span>STAR <b>BREAKER</b></span></a><span class="top-tag">ARCADE / 001</span></header>
+<main class="layout">
+<section class="intro">
+<div class="eyebrow"><span class="status-dot"></span> 星際街機 · 任務已就緒</div>
+<h1>STAR<br><span>BREAKER</span></h1><p class="subtitle">星際打磚塊</p>
+<p class="description">駕駛你的能量飛船，反彈光球、突破星際防線，在宇宙深處留下你的紀錄。</p>
+<div class="mini-stats"><div><span>MISSION</span><b>01 / BREAK OUT</b></div><div><span>MODE</span><b>PIXEL ARCADE</b></div></div>
+<div class="controls-hint"><span class="key">←</span><span class="key">→</span><span>移動飛船</span><span class="hint-divider">·</span><span class="key">滑鼠</span><span>控制方向</span></div>
+</section>
+<section class="game-panel" aria-label="遊戲區域">
+<div class="panel-top"><span><i></i> LIVE SYSTEM</span><span id="game-status">等待啟動</span></div>
+<div class="hud"><div><span>分數 SCORE</span><strong id="score">000000</strong></div><div><span>生命 LIVES</span><strong id="lives">♥ ♥ ♥</strong></div><div><span>關卡 LEVEL</span><strong id="level">01</strong></div></div>
+<div class="stage-wrap"><div id="game-stage">
+<div class="start-overlay" id="start-overlay"><div class="orbit-icon">✦</div><p class="overlay-kicker">READY, PILOT?</p><h2>準備好出發了嗎？</h2><p>擊碎所有能量磚，別讓光球墜落。</p><button class="primary-button" id="start-button">啟動任務 <span>↗</span></button></div>
+<div class="game-overlay hidden" id="pause-overlay"><p class="overlay-kicker">SYSTEM PAUSED</p><h2>任務暫停</h2><p>休息一下，準備繼續突破。</p><button class="primary-button" id="resume-button">繼續遊戲 <span>↗</span></button></div>
+<div class="game-overlay hidden" id="over-overlay"><p class="overlay-kicker">MISSION ENDED</p><h2>任務結束</h2><p id="final-score">本次分數：0</p><button class="primary-button" id="restart-button">再次挑戰 <span>↗</span></button></div>
+<div id="pixi-effects" aria-hidden="true"></div>
+</div></div>
+<div class="panel-bottom"><span><b class="live-dot"></b> SYSTEM ONLINE</span><span>PIXEL SECTOR <b>07-A</b></span></div>
+<div class="mobile-controls"><button id="left-button" aria-label="向左移動">◀</button><button id="right-button" aria-label="向右移動">▶</button></div>
+</section>
+<aside class="side-note"><span class="note-index">01 — HOW TO PLAY</span><h3>遊戲操作</h3><p><b>移動</b><br>使用鍵盤左右方向鍵、滑鼠，或手機下方按鈕移動飛船。</p><p><b>反彈</b><br>讓能量球撞擊磚塊，取得分數並突破關卡。</p><p><b>暫停</b><br>遊戲開始後，可使用鍵盤 Esc 暫停。</p><div class="pixel-decoration">✧<br>·　✦　·</div></aside>
+</main>
+<footer class="footer"><span>© 2026 STAR BREAKER</span><span>MADE FOR THE NEXT GALAXY <b>✦</b></span></footer>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
