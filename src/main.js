@@ -11,8 +11,8 @@ const ui = {
 
 const CONFIG = {
   width: 480, height: 600,
-  paddleWidth: 92, paddleHeight: 13, paddleSpeed: 440,
-  ballSpeed: 300, brickRows: 5, brickCols: 7,
+  paddleWidth: 92, paddleHeight: 13, paddleSpeed: 560,
+  ballSpeed: 380, brickRows: 5, brickCols: 7,
   brickWidth: 52, brickHeight: 19, brickGap: 8, topOffset: 85
 };
 
@@ -26,12 +26,54 @@ let audioContext;
 let soundEnabled = true;
 let bestScore = Number(localStorage.getItem('star-breaker-best') || 0);
 let pointerMoved = false;
+let musicTimer = null;
+let musicStep = 0;
+let musicGain = null;
+const musicNotes = [220, 0, 330, 0, 392, 330, 262, 0, 196, 0, 294, 0, 349, 294, 247, 0];
 
 function updateHud(scene) {
   ui.score.textContent = String(scene.score).padStart(6, '0');
   ui.lives.textContent = Array.from({length: 3}, (_, i) => i < scene.lives ? '♥' : '♡').join(' ');
   ui.level.textContent = String(scene.level).padStart(2, '0');
   if (ui.best) ui.best.textContent = String(bestScore).padStart(6, '0');
+}
+
+function startMusic() {
+  if (!soundEnabled || musicTimer) return;
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    audioContext.resume();
+    musicGain = audioContext.createGain();
+    musicGain.gain.value = 0.018;
+    musicGain.connect(audioContext.destination);
+    musicStep = 0;
+    musicTimer = window.setInterval(() => {
+      if (!soundEnabled || !audioContext || audioContext.state !== 'running') return;
+      const note = musicNotes[musicStep % musicNotes.length];
+      musicStep++;
+      if (!note) return;
+      const osc = audioContext.createOscillator();
+      const env = audioContext.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = note;
+      env.gain.setValueAtTime(0.0001, audioContext.currentTime);
+      env.gain.exponentialRampToValueAtTime(0.45, audioContext.currentTime + 0.025);
+      env.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.19);
+      osc.connect(env);
+      env.connect(musicGain);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.2);
+    }, 190);
+  } catch (error) { console.info('Background music is unavailable.', error); }
+}
+
+function stopMusic() {
+  if (musicTimer) window.clearInterval(musicTimer);
+  musicTimer = null;
+  if (musicGain && audioContext) {
+    musicGain.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.04);
+    window.setTimeout(() => { try { musicGain?.disconnect(); } catch {} musicGain = null; }, 250);
+  }
 }
 
 function playTone(frequency = 440, duration = 0.07, type = 'square', volume = 0.035) {
@@ -143,8 +185,9 @@ class ArcadeScene extends Phaser.Scene {
   launchBall() {
     if (this.started || this.paused) return;
     this.started = true;
+    startMusic();
     this.ball.body.setAllowGravity(false);
-    this.ball.body.setVelocity(130, -CONFIG.ballSpeed);
+    this.ball.body.setVelocity(160, -CONFIG.ballSpeed);
     ui.start.classList.add('hidden');
     ui.status.textContent = '任務進行中';
     playTone(620, 0.12, 'triangle', 0.05);
@@ -196,7 +239,7 @@ class ArcadeScene extends Phaser.Scene {
   nextLevel() {
     this.level += 1;
     this.started = false;
-    CONFIG.ballSpeed += 25;
+    CONFIG.ballSpeed += 35;
     this.createBricks();
     this.resetBall();
     updateHud(this);
@@ -209,6 +252,7 @@ class ArcadeScene extends Phaser.Scene {
 
   endGame() {
     this.started = false;
+    stopMusic();
     this.physics.pause();
     ui.status.textContent = '任務結束';
     ui.finalScore.textContent = '本次分數：' + this.score;
@@ -218,6 +262,7 @@ class ArcadeScene extends Phaser.Scene {
   pauseGame() {
     if (!this.started || this.paused) return;
     this.paused = true;
+    stopMusic();
     this.physics.pause();
     ui.pause.classList.remove('hidden');
     ui.status.textContent = '已暫停';
@@ -226,6 +271,7 @@ class ArcadeScene extends Phaser.Scene {
   resumeGame() {
     if (!this.paused) return;
     this.paused = false;
+    startMusic();
     this.physics.resume();
     ui.pause.classList.add('hidden');
     ui.status.textContent = '任務進行中';
@@ -233,10 +279,11 @@ class ArcadeScene extends Phaser.Scene {
 
   restartGame() {
     this.physics.resume();
+    stopMusic();
     this.score = 0;
     this.lives = 3;
     this.level = 1;
-    CONFIG.ballSpeed = 300;
+    CONFIG.ballSpeed = 380;
     this.started = false;
     this.paused = false;
     this.createBricks();
@@ -329,7 +376,7 @@ function bindControls() {
     soundEnabled = !soundEnabled;
     event.currentTarget.textContent = soundEnabled ? '♫ 音效：開' : '♫ 音效：關';
     event.currentTarget.setAttribute('aria-pressed', String(!soundEnabled));
-    if (soundEnabled) playTone(660, 0.08, 'triangle');
+    if (soundEnabled) { playTone(660, 0.08, 'triangle'); startMusic(); } else stopMusic();
   });
   $('left-button').addEventListener('pointerdown', () => { leftHeld = true; });
   $('right-button').addEventListener('pointerdown', () => { rightHeld = true; });
